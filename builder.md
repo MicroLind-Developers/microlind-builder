@@ -24,6 +24,7 @@ file with each toolchain. A tool that does not work stops the build there.
 | CMOC | 0.1.102 | C for the 6809/6309 |
 | vbcc (`vc`, `vbcchc12`) | latest at build time | alternative C compiler for the 6809/6309 |
 | vasm (`vasm6809_std`), vlink | latest at build time | assembler and linker for vbcc |
+| ToolShed (`os9`, `decb`, `cecb`, `mamou` and others) | 2.7.0 | OS-9, NitrOS-9 and Disk BASIC disk images |
 | `cupl` (WinCUPL's `cupl.exe` 5.0a, run through Wine) | 5.30.4 | GAL logic, `.pld` to `.jed` |
 | minipro | 0.7.4 | programming GALs, ROMs and AVRs with a TL866/T48/T56 |
 | avr-gcc, avr-libc, avr-gdb | Ubuntu 24.04 | PS/2 and RTC controller |
@@ -46,6 +47,17 @@ directory and run `vc`. `tests/link.ld` in this repository is an example.
 vbcc's 6809/6309 code generator is part of its `hc12` target, so the compiler
 itself is called `vbcchc12`. `vc` selects the 6309 and writes S-records. Its
 settings are in `config/vc.config`. The image has no C library for vbcc.
+
+### Disk images
+
+ToolShed works on OS-9/NitrOS-9 images with `os9` and on Disk BASIC images with
+`decb`. An image and a file inside it are separated by a comma:
+
+    os9 format -e -t35 -ss -sd disk.dsk
+    os9 copy file.txt disk.dsk,file.txt
+    os9 dir disk.dsk
+
+Its FUSE tool, `cocofuse`, is not included.
 
 ### GAL logic
 

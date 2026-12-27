@@ -2,6 +2,7 @@
 #
 # Build environment for the microLind project:
 #   - 6309 software (lwtools, CMOC, vasm/vlink/vbcc)
+#   - disk images   (ToolShed)
 #   - GAL logic     (Microchip/Atmel WinCUPL's cupl.exe, run through Wine)
 #   - AVR firmware  (avr-gcc)
 #   - programming   (minipro, for the TL866/T48/T56 programmers)
@@ -25,6 +26,7 @@ RUN apt-get update && \
     ca-certificates \
     flex \
     libusb-1.0-0-dev \
+    markdown \
     msitools \
     pkg-config \
     unzip \
@@ -50,6 +52,16 @@ RUN mkdir minipro && \
     tar xf minipro.tar.gz -C minipro --strip-components=1 && \
     make -C minipro && \
     make -C minipro install
+
+# ToolShed: os9, decb and other tools for OS-9, NitrOS-9 and Disk BASIC images.
+# The build runs its unit tests. cocofuse is left out, because mounting a disk
+# image needs FUSE privileges that the container does not have.
+ARG TOOLSHED_VERSION=2.7.0
+ARG TOOLSHED_SHA256=5452aac6a9d00c060c5033c9f80e4589719ab84a7eba11fb9c77630c31b1279f
+ADD --checksum=sha256:${TOOLSHED_SHA256} https://github.com/nitros9project/toolshed/archive/refs/tags/v${TOOLSHED_VERSION}.tar.gz toolshed.tar.gz
+RUN mkdir toolshed && \
+    tar xf toolshed.tar.gz -C toolshed --strip-components=1 && \
+    make -C toolshed/build/unix NO_COCOFUSE=1 install
 
 # WinCUPL 5.30.4 (CUPL compiler 5.0a). The installer is a GUI program, so the
 # MSI inside it is unpacked instead. Only the command line tools are kept.
