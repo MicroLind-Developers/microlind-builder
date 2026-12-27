@@ -21,7 +21,7 @@ file with each toolchain. A tool that does not work stops the build there.
 | Tool | Version | Used for |
 | --- | --- | --- |
 | lwtools (`lwasm`, `lwlink`, `lwar`, `lwobjdump`) | 4.26 | 6309 assembly: BIOS, MLOS, Wozmon |
-| CMOC | 0.1.99 | C for the 6809/6309 |
+| CMOC | 0.1.102 | C for the 6809/6309 |
 | vbcc (`vc`, `vbcchc12`) | latest at build time | alternative C compiler for the 6809/6309 |
 | vasm (`vasm6809_std`), vlink | latest at build time | assembler and linker for vbcc |
 | `cupl` (WinCUPL's `cupl.exe` 5.0a, run through Wine) | 5.30.4 | GAL logic, `.pld` to `.jed` |

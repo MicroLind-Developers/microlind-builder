@@ -73,7 +73,9 @@ RUN mkdir wincupl && \
 FROM tools AS http-tools
 
 # CMOC, the 6809 C compiler. It needs lwasm and lwlink from stage 1.
-ARG CMOC_VERSION=0.1.99
+# The site only keeps the latest version. If this download gives a 404, look up
+# the current version on the CMOC home page and change CMOC_VERSION.
+ARG CMOC_VERSION=0.1.102
 ARG CMOC_URL=http://gvlsywt.cluster051.hosting.ovh.net/dev/cmoc-${CMOC_VERSION}.tar.gz
 ADD ${CMOC_URL} cmoc.tar.gz
 RUN mkdir cmoc && \
@@ -88,6 +90,7 @@ ARG VASM_URL=http://www.compilers.de/vasm.tar.gz
 ADD ${VASM_URL} vasm.tar.gz
 RUN mkdir vasm && \
     tar xf vasm.tar.gz -C vasm --strip-components=1 && \
+    mkdir -p vasm/obj && \
     make -C vasm CPU=6809 SYNTAX=std && \
     install vasm/vasm6809_std /usr/local/bin/
 
