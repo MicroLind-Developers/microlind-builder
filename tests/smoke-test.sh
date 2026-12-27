@@ -17,8 +17,23 @@ printf 'int main(void) { return 42; }\n' > t.c
 cmoc --srec --org=0xE000 --data=0xC000 -o t.srec t.c
 grep -q '^S1' t.srec
 
-echo "== vasm and vlink"
-command -v vasm6809_std vlink
+echo "== 6309 C compiler (vbcc) with vasm and vlink"
+cp "$here/link.ld" .
+printf 'int count;\nint main(void) { count += 42; return count; }\n' > v.c
+vc -o v.srec v.c
+# Code must land at $E000.
+grep -q '^S1..E000' v.srec
+
+echo "== Disk image tools (ToolShed)"
+# Copy a file into a new image and back out again.
+os9 format -e -t35 -ss -sd os9.dsk > /dev/null
+os9 copy t.asm os9.dsk,t.asm
+os9 copy os9.dsk,t.asm os9.out
+cmp t.asm os9.out
+decb dskini decb.dsk
+decb copy -3 -a t.asm decb.dsk,T.ASM
+decb copy -3 -a decb.dsk,T.ASM decb.out
+cmp t.asm decb.out
 
 echo "== GAL compiler (cupl)"
 cp "$here/gal22v10.pld" "$here/gal16v8.pld" .
