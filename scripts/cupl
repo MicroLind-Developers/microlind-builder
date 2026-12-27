@@ -1,0 +1,57 @@
+#!/bin/bash
+# Run WinCUPL's command line compiler (cupl.exe) through Wine.
+#
+#   cupl file.pld              write file.jed, .doc, .lst, .abs and .sim next to file.pld
+#   cupl -kd file.pld          same, with extra cupl.exe flags
+#   cupl --raw <arguments>     pass the arguments to cupl.exe unchanged
+#
+# The exit status is non-zero if the design does not compile.
+
+set -euo pipefail
+
+SHARED=/opt/wincupl/Shared
+
+export WINEPREFIX="${WINEPREFIX:-$HOME/.wine-cupl}"
+export WINEARCH=win32
+export WINEDEBUG="${WINEDEBUG:--all}"
+# Do not offer to install Mono and Gecko in a new prefix; cupl.exe needs neither.
+export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:-mscoree,mshtml=}"
+
+if [ $# -eq 0 ] || [ "$1" = "-h" ] || [ "$1" = "--help" ]; then
+    sed -n '2,/^$/s/^# \{0,1\}//p' "$0"
+    echo "cupl.exe flags:"
+    wine "$SHARED/cupl.exe" 2>/dev/null | tr -d '\r' || true
+    exit 0
+fi
+
+if [ "$1" = "--raw" ]; then
+    shift
+    exec wine "$SHARED/cupl.exe" "$@"
+fi
+
+src="${*: -1}"
+flags=("${@:1:$#-1}")
+
+if [ ! -f "$src" ]; then
+    echo "cupl: no such file: $src" >&2
+    exit 1
+fi
+
+# cupl.exe writes its output to the current directory.
+cd "$(dirname "$src")"
+name="$(basename "$src")"
+jed="${name%.*}.jed"
+
+# Never leave an old fuse map behind for a design that no longer compiles.
+rm -f "$jed"
+
+# -n names the output after the source file and not after the Name field.
+status=0
+wine "$SHARED/cupl.exe" -j -a -l -x -f -n "${flags[@]}" \
+    -u 'Z:\opt\wincupl\Shared\cupl.dl' "$name" | tr -d '\r' || status=$?
+
+if [ "$status" -eq 0 ] && [ ! -s "$jed" ]; then
+    echo "cupl: $jed was not written" >&2
+    status=1
+fi
+exit "$status"

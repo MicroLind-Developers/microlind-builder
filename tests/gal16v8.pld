@@ -1,0 +1,17 @@
+Name     gal16v8 ;
+PartNo   00 ;
+Date     2026-12-27 ;
+Revision 01 ;
+Designer Engineer ;
+Company  microLind ;
+Assembly None ;
+Location ;
+Device   g16v8as ;
+
+PIN 2  = A ;
+PIN 3  = B ;
+PIN 18 = Y ;
+PIN 19 = X ;
+
+X = A & B ;
+Y = A # B ;

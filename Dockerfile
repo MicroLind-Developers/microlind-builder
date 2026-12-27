@@ -1,17 +1,118 @@
-# This Dockerfile builds an image to be used for x86 targeted host builds only
+# syntax=docker/dockerfile:1
+#
+# Build environment for the microLind project:
+#   - 6309 software (lwtools, CMOC, vasm/vlink)
+#   - GAL logic     (Microchip/Atmel WinCUPL's cupl.exe, run through Wine)
+#   - AVR firmware  (avr-gcc)
+#   - programming   (minipro, for the TL866/T48/T56 programmers)
+#
+# The image targets x86-64 hosts only.
+
+# ---------------------------------------------------------------------------
+# Stage 1: build and unpack everything that Ubuntu does not package.
+# The results end up in /usr/local and /opt/wincupl. The downloads in this
+# stage are pinned to a version and a checksum.
+# ---------------------------------------------------------------------------
+FROM ubuntu:24.04 AS tools
+
+ARG DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+    7zip \
+    bison \
+    build-essential \
+    ca-certificates \
+    flex \
+    libusb-1.0-0-dev \
+    msitools \
+    pkg-config \
+    unzip \
+    zlib1g-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /tmp/build
+
+# lwtools: lwasm, lwlink, lwar, lwobjdump
+ARG LWTOOLS_VERSION=4.26
+ARG LWTOOLS_SHA256=1eed7a8ab9e82403badf351c1ac7de9d26aaae126f7acac9ecde906fd6636bff
+ADD --checksum=sha256:${LWTOOLS_SHA256} https://www.lwtools.ca/releases/lwtools/lwtools-${LWTOOLS_VERSION}.tar.gz lwtools.tar.gz
+RUN mkdir lwtools && \
+    tar xf lwtools.tar.gz -C lwtools --strip-components=1 && \
+    make -C lwtools && \
+    make -C lwtools install
+
+# minipro: programs the GALs, the ROMs and the AVR
+ARG MINIPRO_VERSION=0.7.4
+ARG MINIPRO_SHA256=e41fb5a97c74a7e9c7d012e864a622096e819180bec504069e34664f6a360531
+ADD --checksum=sha256:${MINIPRO_SHA256} https://gitlab.com/DavidGriffith/minipro/-/archive/${MINIPRO_VERSION}/minipro-${MINIPRO_VERSION}.tar.gz minipro.tar.gz
+RUN mkdir minipro && \
+    tar xf minipro.tar.gz -C minipro --strip-components=1 && \
+    make -C minipro && \
+    make -C minipro install
+
+# WinCUPL 5.30.4 (CUPL compiler 5.0a). The installer is a GUI program, so the
+# MSI inside it is unpacked instead. Only the command line tools are kept.
+ARG WINCUPL_URL=https://ww1.microchip.com/downloads/aemDocuments/documents/OTH/ProductDocuments/SoftwareLibraries/Firmware/awincupl.exe.zip
+ARG WINCUPL_SHA256=45b4f911f7c73668dbef8650b6fa2ab0d106ff2b644640e92f12a7703fa52f51
+ADD --checksum=sha256:${WINCUPL_SHA256} ${WINCUPL_URL} wincupl.zip
+RUN mkdir wincupl && \
+    cd wincupl && \
+    unzip -q ../wincupl.zip awincupl.exe && \
+    7z x -y '-t#' awincupl.exe >/dev/null && \
+    msiextract -C msi 9.msi >/dev/null && \
+    mkdir -p /opt/wincupl && \
+    cp -r msi/Wincupl/Shared msi/Wincupl/WinCupl/Fitters /opt/wincupl/ && \
+    test -f /opt/wincupl/Shared/cupl.exe && \
+    test -f /opt/wincupl/Shared/cupl.dl
+
+# ---------------------------------------------------------------------------
+# Stage 2: tools whose sites only work over plain http.
+# These downloads are not checked against a checksum.
+# ---------------------------------------------------------------------------
+FROM tools AS http-tools
+
+# CMOC, the 6809 C compiler. It needs lwasm and lwlink from stage 1.
+ARG CMOC_VERSION=0.1.99
+ARG CMOC_URL=http://gvlsywt.cluster051.hosting.ovh.net/dev/cmoc-${CMOC_VERSION}.tar.gz
+ADD ${CMOC_URL} cmoc.tar.gz
+RUN mkdir cmoc && \
+    tar xf cmoc.tar.gz -C cmoc --strip-components=1 && \
+    cd cmoc && \
+    ./configure --prefix=/usr/local && \
+    make && \
+    make install
+
+# vasm and vlink. Upstream only offers "latest" archives over http.
+ARG VASM_URL=http://sun.hasenbraten.de/vasm/release/vasm.tar.gz
+ADD ${VASM_URL} vasm.tar.gz
+RUN mkdir vasm && \
+    tar xf vasm.tar.gz -C vasm --strip-components=1 && \
+    make -C vasm CPU=6809 SYNTAX=std && \
+    install vasm/vasm6809_std /usr/local/bin/
+
+ARG VLINK_URL=http://sun.hasenbraten.de/vlink/release/vlink.tar.gz
+ADD ${VLINK_URL} vlink.tar.gz
+RUN mkdir vlink && \
+    tar xf vlink.tar.gz -C vlink --strip-components=1 && \
+    make -C vlink && \
+    install vlink/vlink /usr/local/bin/
+
+# ---------------------------------------------------------------------------
+# Stage 3: the build environment itself.
+# ---------------------------------------------------------------------------
 FROM ubuntu:24.04
 
 ARG DEBIAN_FRONTEND=noninteractive
-ARG TZ=Europe/Stockholm
 ARG HOST_UID=1000
 ARG HOST_GID=1000
-ARG USER_NAME=developer
+ARG USER_NAME=ubuntu
 
 # Basic build packages, for building and analysing
 RUN apt-get update && \
-    apt-get install -y apt-utils \
+    apt-get install -y \
+    apt-utils \
     tzdata \
-    udev \
     build-essential \
     cmake \
     gdb \
@@ -27,9 +128,7 @@ RUN apt-get update && \
     patch \
     bison \
     flex \
-    check \
     libsasl2-2 \
-    libc6-i386 \
     bash-completion \
     && rm -rf /var/lib/apt/lists/*
 
@@ -39,51 +138,35 @@ RUN echo ". /etc/bash_completion" >> /etc/bash.bashrc
 RUN apt-get update && \
     apt-get install -y \
     python3-venv \
-    texlive-latex-base \
     python3-pip \
+    texlive-latex-base \
     clang-format \
     clang-tidy \
     cppcheck \
+    check \
     libgtest-dev \
     libgmock-dev \
+    libreadline-dev \
+    libpthread-stubs0-dev \
+    libnewlib-arm-none-eabi \
+    libwxgtk3.2-dev \
+    libusb-1.0-0-dev \
     gcc-avr \
     binutils-avr \
     avr-libc \
     gdb-avr \
-    check \
+    srecord \
     && rm -rf /var/lib/apt/lists/*
 
-RUN apt-get update && \
-    apt-get install -y \
-    libpthread-stubs0-dev \
-    libnewlib-arm-none-eabi \
-    libwxgtk3.2-dev \
-    libusb-1.0-0-dev 
-    
+# 32-bit Wine, which runs the CUPL compiler. No display is needed.
+RUN dpkg --add-architecture i386 && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends wine wine32:i386 \
+    && rm -rf /var/lib/apt/lists/*
 
-# RUN pip3 install --upgrade pip --break-system-packages
-
-# RUN pip3 install --break-system-packages --no-cache-dir \
-#    setuptools-rust \
-#    jsonschema
-
-#RUN pip3 install --break-system-packages --no-cache-dir \
-#    Fabric3==1.14.post1 \
-#    ecdsa==0.13.3 \
-#    prettyprint==0.1.5 \
-#    pyparsing==2.2.0 
-
-#Install lwtool
-ARG LWTOOL_NAME=lwtools
-ARG LWTOOL_VERSION=4.24
-ARG LWTOOL_PACKAGE_FILE=${LWTOOL_NAME}-${LWTOOL_VERSION}
-RUN mkdir lwtool
-ADD http://www.lwtools.ca/releases/lwtools/${LWTOOL_PACKAGE_FILE}.tar.gz .
-RUN tar xf ${LWTOOL_PACKAGE_FILE}.tar.gz -C lwtool/
-RUN rm ${LWTOOL_PACKAGE_FILE}.tar.gz
-RUN make -C ./lwtool/${LWTOOL_PACKAGE_FILE}
-RUN make -C ./lwtool/${LWTOOL_PACKAGE_FILE} install
-RUN rm -rf lwtool
+COPY --from=http-tools /usr/local /usr/local
+COPY --from=tools /opt/wincupl /opt/wincupl
+COPY --chmod=755 scripts/cupl /usr/local/bin/cupl
 
 RUN set -eux; \
     if ! getent group "${HOST_GID}" >/dev/null; then \
@@ -92,94 +175,16 @@ RUN set -eux; \
     if id -u "${USER_NAME}" >/dev/null 2>&1; then \
         usermod -u "${HOST_UID}" -g "${HOST_GID}" "${USER_NAME}"; \
     else \
-        useradd -m -s /bin/bash -u "${HOST_UID}" -g "${HOST_GID}" "${USER_NAME}"; \
+        useradd -o -m -s /bin/bash -u "${HOST_UID}" -g "${HOST_GID}" "${USER_NAME}"; \
     fi; \
+    usermod -a -G plugdev "${USER_NAME}"; \
     chown -R "${HOST_UID}:${HOST_GID}" "/home/${USER_NAME}"
 
-WORKDIR /tmp/build
-
-#Install cmoc
-ARG CMOC_VERSION=0.1.99
-ADD http://gvlsywt.cluster051.hosting.ovh.net/dev/cmoc-${CMOC_VERSION}.tar.gz .
-RUN tar xf cmoc-${CMOC_VERSION}.tar.gz
-WORKDIR /tmp/build/cmoc-${CMOC_VERSION}
-RUN ./configure --prefix=/usr/local && \
-    make && \
-    make install
-
-WORKDIR /tmp/build
-
-# Install
-ADD http://sun.hasenbraten.de/vasm/release/vasm.tar.gz .
-RUN tar xf vasm.tar.gz && \
-    make -C vasm CPU=6809 SYNTAX=std && \
-    cp vasm/vasm6809_std /usr/local/bin
-
-ADD http://sun.hasenbraten.de/vlink/release/vlink.tar.gz .
-RUN tar xf vlink.tar.gz && \
-    make -C vlink && \
-    cp vlink/vlink /usr/local/bin
-
-RUN wget http://ibaug.de/vbcc/vbcc.tar.gz -P /home/${USER_NAME}
-
-# Cleanup and switch to unprivileged user
-RUN rm -rf /tmp/build
 USER ${USER_NAME}
 WORKDIR /home/${USER_NAME}
 
+# Fail the image build, not the first project build, if a tool is broken.
+# This also creates the user's Wine prefix, so the first cupl run is fast.
+RUN --mount=type=bind,source=tests,target=/tmp/tests bash /tmp/tests/smoke-test.sh
 
-# RUN git clone https://gitlab.com/DavidGriffith/minipro
-# RUN make -C minipro
-# RUN make -C minipro install
-# RUN cp ./minipro/udev/*.rules /etc/udev/rules.d/
-# RUN udevadm trigger
-
-# RUN usermod -a -G plugdev developer
-
-# RUN tar xf vbcc.tar.gz
-# RUN rm *.tar.gz
-# RUN make -C vbcc
-
-
-
-# RUN rm vasm.tar.gz
-# RUN make -C ./${COMPILER_PACKAGE_FILE}/${COMPILER_PACKAGE_FILE}
-# RUN make -C ./${COMPILER_PACKAGE_FILE}/${COMPILER_PACKAGE_FILE} install
-# RUN rm -rf ${COMPILER_PACKAGE_FILE}
-
-# Install vlink
-# ARG COMPILER_PACKAGE_FILE=vlink
-# RUN mkdir ${COMPILER_PACKAGE_FILE}
-
-# RUN mv vlink.tar.gz /home/developer
-
-# RUN rm vlink.tar.gz
-# RUN make -C ./${COMPILER_PACKAGE_FILE}/${COMPILER_PACKAGE_FILE}
-# RUN make -C ./${COMPILER_PACKAGE_FILE}/${COMPILER_PACKAGE_FILE} install
-# RUN rm -rf ${COMPILER_PACKAGE_FILE}
-
-# Install vbcc
-ARG COMPILER_PACKAGE_FILE=vbcc
-# RUN mkdir ${COMPILER_PACKAGE_FILE}
-
-# RUN tar xf vbcc.tar.gz -C /home/developer/vbcc/
-# RUN rm vbcc.tar.gz
-# RUN make -C ./${COMPILER_PACKAGE_FILE}/${COMPILER_PACKAGE_FILE}
-# RUN make -C ./${COMPILER_PACKAGE_FILE}/${COMPILER_PACKAGE_FILE} install
-# RUN rm -rf ${COMPILER_PACKAGE_FILE}
-
-
-# http://www.ibaug.de/vbcc/vbcc.tar.gz
-# http://sun.hasenbraten.de/vasm/release/vasm.tar.gz
-# http://sun.hasenbraten.de/vlink/release/vlink.tar.gz
-
-# ARG COMPILER_PACKAGE_FILE=asl-current.tar.bz2
-# RUN mkdir assembler
-# ADD http://john.ccac.rwth-aachen.de:8000/ftp/as/source/c_version/${COMPILER_PACKAGE_FILE} .
-# RUN tar xf ${COMPILER_PACKAGE_FILE} -C ./assembler
-# RUN cp ./assembler/asl-current/Makefile.def-samples/Makefile.def-x86_64-unknown-linux ./assembler/asl-current/Makefile.def
-# RUN make -C ./assembler/asl-current
-# RUN make -C ./assembler/asl-current install
-
-
-ENTRYPOINT ["tail", "-f", "/dev/null"]
+CMD ["bash"]

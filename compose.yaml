@@ -2,6 +2,8 @@ services:
 
   devcontainer:
 
+    image: microlind-builder
+
     # To make the environment more explicit
     hostname: microlind-builder
 
@@ -13,7 +15,7 @@ services:
     network_mode: "host"
 
     user: ${USER_NAME:-ubuntu}
-    working_dir: /home/${USER_NAME:-ubuntu}
+    working_dir: /home/${USER_NAME:-ubuntu}/microlind
 
     build:
       context: .
@@ -22,7 +24,14 @@ services:
         HOST_GID: ${HOST_GID:-1000}
         USER_NAME: ${USER_NAME:-ubuntu}
 
+    # Let minipro reach a TL866/T48/T56 programmer, also one that is plugged in
+    # after the container started. 189 is the major number of USB devices.
+    device_cgroup_rules:
+      - "c 189:* rmw"
+
     volumes:
+      - /dev/bus/usb:/dev/bus/usb
+
       - type: bind
         source: ../
         target: /home/${USER_NAME:-ubuntu}/microlind
