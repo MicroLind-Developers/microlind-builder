@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 #
 # Build environment for the microLind project:
-#   - 6309 software (lwtools, CMOC, vasm/vlink)
+#   - 6309 software (lwtools, CMOC, vasm/vlink/vbcc)
 #   - GAL logic     (Microchip/Atmel WinCUPL's cupl.exe, run through Wine)
 #   - AVR firmware  (avr-gcc)
 #   - programming   (minipro, for the TL866/T48/T56 programmers)
@@ -84,19 +84,30 @@ RUN mkdir cmoc && \
     make install
 
 # vasm and vlink. Upstream only offers "latest" archives over http.
-ARG VASM_URL=http://sun.hasenbraten.de/vasm/release/vasm.tar.gz
+ARG VASM_URL=http://www.compilers.de/vasm.tar.gz
 ADD ${VASM_URL} vasm.tar.gz
 RUN mkdir vasm && \
     tar xf vasm.tar.gz -C vasm --strip-components=1 && \
     make -C vasm CPU=6809 SYNTAX=std && \
     install vasm/vasm6809_std /usr/local/bin/
 
-ARG VLINK_URL=http://sun.hasenbraten.de/vlink/release/vlink.tar.gz
+ARG VLINK_URL=http://www.compilers.de/vlink.tar.gz
 ADD ${VLINK_URL} vlink.tar.gz
 RUN mkdir vlink && \
     tar xf vlink.tar.gz -C vlink --strip-components=1 && \
     make -C vlink && \
     install vlink/vlink /usr/local/bin/
+
+# vbcc, an optimizing C compiler. Its 6809/6309 code generator is part of the
+# "hc12" target. The build asks which host types to use; an empty answer takes
+# the default, which is right for x86-64 Linux.
+ARG VBCC_URL=http://www.ibaug.de/vbcc/vbcc.tar.gz
+ADD ${VBCC_URL} vbcc.tar.gz
+RUN mkdir vbcc && \
+    tar xf vbcc.tar.gz -C vbcc --strip-components=1 && \
+    mkdir -p vbcc/bin && \
+    yes '' | make -C vbcc TARGET=hc12 && \
+    install vbcc/bin/vc vbcc/bin/vbcchc12 vbcc/bin/vprof /usr/local/bin/
 
 # ---------------------------------------------------------------------------
 # Stage 3: the build environment itself.
@@ -167,6 +178,10 @@ RUN dpkg --add-architecture i386 && \
 COPY --from=http-tools /usr/local /usr/local
 COPY --from=tools /opt/wincupl /opt/wincupl
 COPY --chmod=755 scripts/cupl /usr/local/bin/cupl
+
+# vc, the vbcc driver, reads $VBCC/config/vc.config
+ENV VBCC=/opt/vbcc
+COPY config/vc.config /opt/vbcc/config/vc.config
 
 RUN set -eux; \
     if ! getent group "${HOST_GID}" >/dev/null; then \

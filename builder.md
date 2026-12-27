@@ -22,7 +22,8 @@ file with each toolchain. A tool that does not work stops the build there.
 | --- | --- | --- |
 | lwtools (`lwasm`, `lwlink`, `lwar`, `lwobjdump`) | 4.26 | 6309 assembly: BIOS, MLOS, Wozmon |
 | CMOC | 0.1.99 | C for the 6809/6309 |
-| vasm (`vasm6809_std`), vlink | latest at build time | alternative 6809/6309 assembler and linker |
+| vbcc (`vc`, `vbcchc12`) | latest at build time | alternative C compiler for the 6809/6309 |
+| vasm (`vasm6809_std`), vlink | latest at build time | assembler and linker for vbcc |
 | `cupl` (WinCUPL's `cupl.exe` 5.0a, run through Wine) | 5.30.4 | GAL logic, `.pld` to `.jed` |
 | minipro | 0.7.4 | programming GALs, ROMs and AVRs with a TL866/T48/T56 |
 | avr-gcc, avr-libc, avr-gdb | Ubuntu 24.04 | PS/2 and RTC controller |
@@ -36,6 +37,15 @@ file with each toolchain. A tool that does not work stops the build there.
 The result is `build/bios.ihex`. To assemble a file by hand:
 
     lwasm -3 -f ihex -o file.ihex file.asm
+
+To compile C with vbcc, put a linker script named `link.ld` in the current
+directory and run `vc`. `tests/link.ld` in this repository is an example.
+
+    vc -o program.srec main.c
+
+vbcc's 6809/6309 code generator is part of its `hc12` target, so the compiler
+itself is called `vbcchc12`. `vc` selects the 6309 and writes S-records. Its
+settings are in `config/vc.config`. The image has no C library for vbcc.
 
 ### GAL logic
 

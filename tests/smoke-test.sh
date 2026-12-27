@@ -17,8 +17,12 @@ printf 'int main(void) { return 42; }\n' > t.c
 cmoc --srec --org=0xE000 --data=0xC000 -o t.srec t.c
 grep -q '^S1' t.srec
 
-echo "== vasm and vlink"
-command -v vasm6809_std vlink
+echo "== 6309 C compiler (vbcc) with vasm and vlink"
+cp "$here/link.ld" .
+printf 'int count;\nint main(void) { count += 42; return count; }\n' > v.c
+vc -o v.srec v.c
+# Code must land at $E000.
+grep -q '^S1..E000' v.srec
 
 echo "== GAL compiler (cupl)"
 cp "$here/gal22v10.pld" "$here/gal16v8.pld" .
